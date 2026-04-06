@@ -1,0 +1,98 @@
+# DL Assignment 1 — Transfer Learning with CNNs
+
+## Project Structure
+
+```
+.
+├── shared/
+│   ├── model.py          # CNN architecture (mini-Xception)
+│   ├── preprocessing.py  # Data loading (cats/dogs + Stanford Dogs)
+│   ├── checkpoint.py     # Checkpoint save/resume utilities
+│   └── train_utils.py    # Shared argparse + run directory setup
+├── experiments/
+│   ├── experiment1.py    # Train from scratch on cats/dogs
+│   ├── pretrain.py       # Train on Stanford Dogs, save model
+│   ├── experiment2.py    # Transfer: freeze all conv, replace output
+│   ├── experiment3.py    # Transfer: replace first 2 conv + output
+│   └── experiment4.py    # Transfer: replace last 2 conv + output
+├── scripts/
+│   ├── push.py           # Sync code to server and submit Slurm job
+│   └── check.py          # Check job status and pull results locally
+├── dataset/
+│   ├── kagglecatsanddogs_3367a.zip  # Cats vs Dogs zip (uploaded once by push.py)
+│   └── PetImages/                   # Extracted dataset (Cat/ and Dog/)
+├── results/              # Created at runtime — checkpoints, logs, models
+└── report.md             # Assignment report
+```
+
+## Requirements
+
+### Local — full training environment (`dl` env, Python 3.11)
+Use this if you want to run training scripts locally (e.g. for debugging):
+```bash
+conda create -n dl python=3.11
+conda activate dl
+pip install tensorflow tensorboard matplotlib numpy tensorflow-datasets "setuptools<81"
+```
+
+### Server (training)
+System Python is used (`/usr/bin/python`, TF 2.14 pre-installed).  
+Only missing package:
+```bash
+pip install tensorflow-datasets --user
+```
+
+## Setup
+
+### SSH config (`~/.ssh/config`)
+Add an entry for your compute server:
+```
+Host <your-ssh-alias>
+    User <your-username>
+    HostName <server-hostname>
+    IdentityFile ~/.ssh/<your-key>
+    IdentitiesOnly yes
+    AddKeysToAgent yes
+```
+
+Copy your key to the server once (no more password prompts after this):
+```bash
+ssh-copy-id -i ~/.ssh/<your-key> <your-username>@<server-hostname>
+```
+
+## Workflow
+
+### Submit a job
+```bash
+python scripts/push.py experiment1 --server <your-ssh-alias>
+python scripts/push.py pretrain     --server <your-ssh-alias>
+python scripts/push.py experiment2  --server <your-ssh-alias>
+```
+
+On first run, `push.py` also uploads and extracts the dataset zip on the server automatically.
+
+### Check status and pull results
+```bash
+python scripts/check.py --server <your-ssh-alias>
+```
+
+### View training curves (TensorBoard)
+```bash
+tensorboard --logdir results/
+```
+
+## Experiment Order
+
+1. **`experiment1`** and **`pretrain`** are independent — submit both simultaneously
+2. **`experiment2`, `experiment3`, `experiment4`** depend on the pretrained model — submit after `pretrain` completes
+
+```bash
+# Step 1 — run in parallel
+python scripts/push.py experiment1 --server <your-ssh-alias>
+python scripts/push.py pretrain    --server <your-ssh-alias>
+
+# Step 2 — after pretrain completes
+python scripts/push.py experiment2 --server <your-ssh-alias>
+python scripts/push.py experiment3 --server <your-ssh-alias>
+python scripts/push.py experiment4 --server <your-ssh-alias>
+```
