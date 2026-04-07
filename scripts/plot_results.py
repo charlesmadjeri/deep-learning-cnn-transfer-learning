@@ -23,18 +23,17 @@ EXPERIMENTS = {
 }
 
 
-def load_val_acc(exp_log_name):
-    """Load and merge validation accuracy across all runs for a given experiment."""
-    pattern = os.path.join(RESULTS_DIR, "run_*", "logs", exp_log_name, "validation")
+def load_acc(exp_log_name, split="validation"):
+    """Load and merge accuracy across all runs for a given experiment and split."""
+    pattern = os.path.join(RESULTS_DIR, "run_*", "logs", exp_log_name, split)
     dirs = sorted(glob.glob(pattern))
 
     if not dirs:
-        print(f"  No logs found for {exp_log_name}")
         return [], []
 
     steps, values = [], []
     for log_dir in dirs:
-        ea = EventAccumulator(log_dir)
+        ea = EventAccumulator(log_dir, size_guidance={"tensors": 0})
         ea.Reload()
         tensors = ea.Tensors("epoch_acc")
         for event in tensors:
@@ -47,6 +46,13 @@ def load_val_acc(exp_log_name):
         return [], []
     steps, values = zip(*combined)
     return list(steps), list(values)
+
+
+def load_val_acc(exp_log_name):
+    steps, values = load_acc(exp_log_name, "validation")
+    if not steps:
+        print(f"  No logs found for {exp_log_name}")
+    return steps, values
 
 
 def save_plot(title, filename, experiments_subset):
@@ -69,7 +75,36 @@ def save_plot(title, filename, experiments_subset):
     print(f"Saved → {out_path}")
 
 
+def plot_pretrain():
+    """Plot pretrain train vs validation accuracy to show overfitting."""
+    print("\nPlotting pretrain (train vs val)...")
+    train_steps, train_vals = load_acc("pretrain", "train")
+    val_steps, val_vals = load_acc("pretrain", "validation")
+
+    plt.figure(figsize=(10, 6))
+    if train_steps:
+        plt.plot(train_steps, train_vals, label="Train accuracy", marker="o", markersize=2)
+        print(f"  Train: {len(train_steps)} epochs, final acc: {train_vals[-1]:.4f}")
+    if val_steps:
+        plt.plot(val_steps, val_vals, label="Validation accuracy", marker="o", markersize=2)
+        print(f"  Val:   {len(val_steps)} epochs, final acc: {val_vals[-1]:.4f}")
+
+    plt.xlabel("Epoch")
+    plt.ylabel("Accuracy")
+    plt.title("Pretrain on Stanford Dogs — Train vs Validation Accuracy")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    out_path = os.path.join(RESULTS_DIR, "accuracy_pretrain.png")
+    plt.savefig(out_path, dpi=150)
+    plt.close()
+    print(f"Saved → {out_path}")
+
+
 def main():
+    # Pretrain diagnostics plot
+    plot_pretrain()
+
     # One plot per experiment (individual curves)
     for label, exp_name in EXPERIMENTS.items():
         print(f"\nPlotting {label}...")

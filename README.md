@@ -76,6 +76,21 @@ On first run, `push.py` also uploads and extracts the dataset zip on the server 
 python scripts/check.py --server <your-ssh-alias>
 ```
 
+### Predict on your own image (bonus)
+Run any image or folder through the Experiment 4 (cat vs dog) and the pretrain (breed prediction) models:
+```bash
+python scripts/predict.py path/to/image.jpg          # single image, display plot
+python scripts/predict.py path/to/folder/            # all images in folder
+python scripts/predict.py path/to/folder/ --save     # save plot to results/predictions.png
+```
+Requires the saved models in `models/stanford_dogs.keras` and `results/run_*/exp4_model.keras`.
+
+### Plot validation accuracy curves
+```bash
+python scripts/plot_results.py
+```
+Generates individual plots (`results/accuracy_exp1.png`, etc.) and a combined plot (`results/accuracy_all.png`).
+
 ### View training curves (TensorBoard)
 ```bash
 tensorboard --logdir results/

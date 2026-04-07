@@ -210,6 +210,8 @@ __marimo__/
 results/
 models/
 dataset/
+pictures/
 output_*.txt
 slurm-*.out
 *.keras
+pictures/
