@@ -96,6 +96,17 @@ Generates individual plots (`results/accuracy_exp1.png`, etc.) and a combined pl
 tensorboard --logdir results/
 ```
 
+## Results
+
+![Validation accuracy per epoch — all experiments](figures/accuracy_all.png)
+
+| Experiment | Strategy | Peak Val. Accuracy |
+|---|---|---|
+| Experiment 1 | Train from scratch | 95.6% |
+| Experiment 2 | Freeze all conv, tune output only | 79.4% |
+| Experiment 3 | Replace first 2 conv + output | 82.4% |
+| Experiment 4 | Replace last 2 conv + output | 91.5% |
+
 ## Experiment Order
 
 1. **`experiment1`** and **`pretrain`** are independent — submit both simultaneously
