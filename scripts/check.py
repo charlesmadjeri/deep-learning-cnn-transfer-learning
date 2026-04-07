@@ -12,6 +12,14 @@ import subprocess
 import sys
 import os
 
+G = "\033[92m"; Y = "\033[93m"; R = "\033[91m"; B = "\033[96m"; C = "\033[96m"
+BOLD = "\033[1m"; DIM = "\033[2m"; RESET = "\033[0m"
+def ok(s):      return f"{G}{BOLD}✔ {s}{RESET}"
+def info(s):    return f"{B}{s}{RESET}"
+def section(s): return f"\n{BOLD}{C}{'─'*4} {s} {'─'*4}{RESET}"
+def warn(s):    return f"{Y}{BOLD}⚠ {s}{RESET}"
+def err(s):     return f"{R}{BOLD}✘ {s}{RESET}"
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--server", required=True, help="SSH host alias from ~/.ssh/config")
 args = parser.parse_args()
@@ -21,14 +29,20 @@ REMOTE_DIR = "~/DL-Assignment-1"
 LOCAL_RESULTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results")
 
 # --- Check running jobs ---
-print("=== Current jobs ===")
+print(section("Current jobs"))
 result = subprocess.run(["ssh", SERVER, "squeue --me"], capture_output=True, text=True)
-print(result.stdout.strip() or "No jobs currently running.")
+print(result.stdout.strip() or warn("No jobs currently running."))
 
 # --- Check recent completed jobs ---
-print("\n=== Recent job history ===")
+print(section("Recent job history"))
 result = subprocess.run(["ssh", SERVER, "sacct --format=JobID,JobName,State,Elapsed,End -X"], capture_output=True, text=True)
-print(result.stdout.strip())
+# Colorize state column
+for line in result.stdout.strip().splitlines():
+    if "RUNNING" in line:   print(f"{G}{line}{RESET}")
+    elif "FAILED" in line:  print(f"{R}{line}{RESET}")
+    elif "TIMEOUT" in line: print(f"{Y}{line}{RESET}")
+    elif "COMPLETED" in line: print(f"{G}{DIM}{line}{RESET}")
+    else:                   print(line)
 
 # --- Always pull output logs and slurm files ---
 log_check = subprocess.run(
@@ -38,22 +52,20 @@ log_check = subprocess.run(
 log_files = [l.strip() for l in log_check.stdout.strip().splitlines() if l.strip()]
 
 if log_files:
-    print("\nPulling job logs ...")
+    print(info("\nPulling job logs ..."))
     os.makedirs(LOCAL_RESULTS_DIR, exist_ok=True)
-    # Pull files individually to avoid wildcard expansion issues
     for f in log_files:
         subprocess.run(["scp", "-q", f"{SERVER}:{f}", f"{LOCAL_RESULTS_DIR}/"])
 
-    # Print last 10 epoch summary lines (lines containing val_acc)
     latest_log = log_files[0]
-    print(f"\n=== Latest log: {os.path.basename(latest_log)} (last 10 epoch summaries) ===")
+    print(section(f"Latest log: {os.path.basename(latest_log)}"))
     result = subprocess.run(
         ["ssh", SERVER, f"cat {latest_log} | tr '\\r' '\\n' | grep 'val_acc' | tail -10"],
         capture_output=True, text=True
     )
-    print(result.stdout.strip())
+    print(f"{DIM}{result.stdout.strip()}{RESET}")
 else:
-    print("\nNo job logs found on server.")
+    print(warn("No job logs found on server."))
 
 # --- Pull results directory if it exists ---
 check_results = subprocess.run(
@@ -61,23 +73,22 @@ check_results = subprocess.run(
     capture_output=True, text=True
 )
 if "exists" not in check_results.stdout:
-    print("\nNo results directory on server yet.")
+    print(warn("No results directory on server yet."))
     sys.exit(0)
 
-answer = input("\nPull results and models from server? (y/n): ").strip().lower()
+answer = input(f"\n{BOLD}Pull results and models from server? (y/n):{RESET} ").strip().lower()
 if answer == "y":
     LOCAL_PROJECT_DIR = os.path.dirname(LOCAL_RESULTS_DIR)
 
-    print(f"Pulling results → {LOCAL_RESULTS_DIR} ...")
+    print(info(f"Pulling results → {LOCAL_RESULTS_DIR} ..."))
     os.makedirs(LOCAL_RESULTS_DIR, exist_ok=True)
     result = subprocess.run([
         "rsync", "-avz", "--progress",
         f"{SERVER}:{REMOTE_DIR}/results/",
         f"{LOCAL_RESULTS_DIR}/",
     ])
-    print("Done." if result.returncode == 0 else "rsync failed.")
+    print(ok("Done.") if result.returncode == 0 else err("rsync failed."))
 
-    # Pull models if they exist
     models_check = subprocess.run(
         ["ssh", SERVER, f"test -d {REMOTE_DIR}/models && echo exists"],
         capture_output=True, text=True
@@ -85,7 +96,7 @@ if answer == "y":
     if "exists" in models_check.stdout:
         LOCAL_MODELS_DIR = os.path.join(LOCAL_PROJECT_DIR, "models")
         os.makedirs(LOCAL_MODELS_DIR, exist_ok=True)
-        print(f"Pulling models → {LOCAL_MODELS_DIR} ...")
+        print(info(f"Pulling models → {LOCAL_MODELS_DIR} ..."))
         subprocess.run([
             "rsync", "-avz", "--progress",
             f"{SERVER}:{REMOTE_DIR}/models/",

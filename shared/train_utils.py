@@ -16,20 +16,21 @@ def setup():
 
     return args, RUN_DIR
 
-def transfer_from_pretrained(pretrained_path, shape, skip_layers, lr):
+def transfer_from_pretrained(pretrained_path, shape, skip_layers, lr, freeze=True):
     model = make_model(shape, 2)
     pretrained_model = keras.models.load_model(pretrained_path)
 
-    # copy weights
+    # copy weights to all layers not being replaced
     for layer in pretrained_model.layers:
         if layer.name not in skip_layers and layer.get_weights():
             fresh_layer = model.get_layer(layer.name)
             fresh_layer.set_weights(layer.get_weights())
 
-    # freeze layers that got pretrained weights
-    for layer in model.layers:
-        if layer.name not in skip_layers:
-            layer.trainable = False
+    # optionally freeze layers that received pretrained weights
+    if freeze:
+        for layer in model.layers:
+            if layer.name not in skip_layers:
+                layer.trainable = False
 
     model.compile(
         optimizer=keras.optimizers.Adam(lr),

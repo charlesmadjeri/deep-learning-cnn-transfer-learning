@@ -29,15 +29,28 @@ The experiments differ in which layers are replaced:
 
 ## Results
 
-*[To be filled after running experiments — accuracy per epoch for all 4 experiments]*
+All experiments ran for 50 epochs on the cats and dogs dataset with a learning rate of 0.0001. Validation accuracy was recorded at each epoch.
 
-| Experiment | Final Accuracy |
-|------------|---------------|
-| Experiment 1 (scratch, cats/dogs) | |
-| Experiment 2 (frozen conv layers) | |
-| Experiment 3 (replace first 2 conv) | |
-| Experiment 4 (replace last 2 conv) | |
+| Experiment | Peak Validation Accuracy | Final Validation Accuracy |
+|---|---|---|
+| Experiment 1 (scratch) | 95.6% (epoch 39) | 91.7% |
+| Experiment 2 (freeze all conv, tune output only) | 79.4% | 79.3% |
+| Experiment 3 (replace first 2 conv + output) | 82.4% | 82.4% |
+| Experiment 4 (replace last 2 conv + output) | **91.5%** | 91.5% |
+
+Accuracy curves per epoch are available in `results/accuracy_all.png`.
 
 ## Discussion
 
-*[To be filled after results — explain why each experiment performed the way it did, connecting to the theory of what early vs late layers detect and the transferability of features]*
+### Experiment comparison
+
+Experiment 4 nearly matches training from scratch (91.5% vs 95.6%), confirming the hypothesis that replacing task-specific last layers while keeping the generic early ones is the most effective transfer strategy. It also converges significantly faster: Experiment 4 reaches 85% accuracy by epoch 5, whereas Experiment 1 requires approximately 20 epochs to reach the same level.
+
+Experiment 2 performs worst among the transfer learning approaches (79.3%). Freezing all convolutional layers forces the model to separate cats from dogs using feature representations originally optimized for 120 dog breeds. The single trainable output layer lacks the capacity to overcome this bias.
+
+Experiment 3 scores between Experiment 2 and Experiment 4 (82.4%). Replacing and retraining the first convolutional layers discards well-trained generic low-level detectors (edges, textures) that are useful across all visual tasks. The model must relearn these from scratch while keeping the breed-specific last layers frozen — the worst of both worlds relative to Experiment 4.
+
+### Limitations: distribution shift
+
+Although Experiment 4 achieves 91.5% accuracy on the validation set, this figure must be interpreted carefully. The validation set is drawn from the same Kaggle dataset as the training set: images are mostly well-framed, centered, single-animal photos from the web. When the model is tested on casual personal photographs — varied backgrounds, unusual angles, animals at different scales — performance degrades significantly. We can conclude that we experience distribution shift.
+Improving robustness would require a more diverse training set, stronger data augmentation, or a larger architecture.

@@ -84,9 +84,17 @@ PRETRAIN_MODEL = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "models", "stanford_dogs.keras"
 )
+EXP1_MODEL_PATTERN = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "results", "run_*", "exp1_model.keras"
+)
 EXP4_MODEL_PATTERN = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "results", "run_*", "exp4_model.keras"
+)
+EXP5_MODEL_PATTERN = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "results", "run_*", "exp5_model.keras"
 )
 RESULTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results")
 
@@ -122,8 +130,8 @@ def load_display_image(path, size=(300, 300)):
     return canvas
 
 
-def find_exp4_model():
-    matches = sorted(glob.glob(EXP4_MODEL_PATTERN))
+def find_model(pattern):
+    matches = sorted(glob.glob(pattern))
     return matches[-1] if matches else None
 
 
@@ -134,68 +142,77 @@ def load_model_with_weights(path, num_classes):
     return model
 
 
-def run_predictions(images_arr, catdog_model, breed_model, top_k=5):
+def catdog_predict(arr, model):
+    logit = model.predict(arr, verbose=0)[0][0]
+    prob_dog = float(keras.activations.sigmoid(keras.ops.convert_to_tensor(logit)).numpy())
+    prob_cat = 1.0 - prob_dog
+    label = "Dog" if prob_dog > 0.5 else "Cat"
+    return {"label": label, "confidence": max(prob_cat, prob_dog),
+            "prob_cat": prob_cat, "prob_dog": prob_dog}
+
+
+def run_predictions(images_arr, exp1_model, exp4_model, exp5_model=None):
     results = []
     for arr in images_arr:
-        # Cat vs Dog
-        logit = catdog_model.predict(arr, verbose=0)[0][0]
-        prob_dog = float(keras.activations.sigmoid(keras.ops.convert_to_tensor(logit)).numpy())
-        prob_cat = 1.0 - prob_dog
-        label = "Dog" if prob_dog > 0.5 else "Cat"
-        confidence = max(prob_dog, prob_cat)
-
-        # Breed
-        logits = breed_model.predict(arr, verbose=0)[0]
-        probs = keras.activations.softmax(keras.ops.convert_to_tensor(logits)).numpy()
-        top_indices = np.argsort(probs)[::-1][:top_k]
-        breeds = [(BREED_NAMES[i] if i < len(BREED_NAMES) else f"Breed {i}", float(probs[i])) for i in top_indices]
-
-        results.append({
-            "label": label, "confidence": confidence,
-            "prob_cat": prob_cat, "prob_dog": prob_dog,
-            "breeds": breeds,
-        })
+        exp1 = catdog_predict(arr, exp1_model)
+        exp4 = catdog_predict(arr, exp4_model)
+        exp5 = catdog_predict(arr, exp5_model) if exp5_model else None
+        results.append({"exp1": exp1, "exp4": exp4, "exp5": exp5})
     return results
+
+
+def _catdog_bar(ax, pred, title):
+    colors = ["#e74c3c", "#2ecc71"]
+    bars = ax.barh(["Cat", "Dog"], [pred["prob_cat"] * 100, pred["prob_dog"] * 100],
+                   color=colors)
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("Probability (%)")
+    label_color = "#2ecc71" if pred["label"] == "Dog" else "#e74c3c"
+    ax.set_title(f"{title}\n{pred['label']} — {pred['confidence']*100:.1f}%",
+                 fontsize=9, color=label_color, fontweight="bold")
+    for bar, val in zip(bars, [pred["prob_cat"] * 100, pred["prob_dog"] * 100]):
+        ax.text(val + 1, bar.get_y() + bar.get_height() / 2,
+                f"{val:.1f}%", va="center", fontsize=8)
 
 
 def plot_results(image_paths, display_images, predictions, save_path=None):
     n = len(image_paths)
-    fig, axes = plt.subplots(n, 2, figsize=(12, 4 * n))
+    has_exp5 = any(p["exp5"] is not None for p in predictions)
+    ncols = 4 if has_exp5 else 3
+    width_ratios = [2, 1, 1, 1] if has_exp5 else [2, 1, 1]
+    fig, axes = plt.subplots(n, ncols, figsize=(4 * ncols + 2, 4 * n),
+                             gridspec_kw={"width_ratios": width_ratios})
     if n == 1:
         axes = [axes]
 
     for i, (path, display_img, pred) in enumerate(zip(image_paths, display_images, predictions)):
-        ax_img, ax_text = axes[i]
+        ax_img  = axes[i][0]
+        ax_exp1 = axes[i][1]
+        ax_exp4 = axes[i][2]
+        ax_exp5 = axes[i][3] if has_exp5 else None
 
-        # Left: image with colored border box
+        # Col 1: image with border colored by exp1
+        color = "#2ecc71" if pred["exp1"]["label"] == "Dog" else "#e74c3c"
         ax_img.imshow(display_img)
-        color = "#2ecc71" if pred["label"] == "Dog" else "#e74c3c"
         for spine in ax_img.spines.values():
             spine.set_edgecolor(color)
             spine.set_linewidth(6)
         ax_img.set_xticks([])
         ax_img.set_yticks([])
+        label_color = color
         ax_img.set_title(
-            f"{os.path.basename(path)}\n"
-            f"{pred['label']} — {pred['confidence']*100:.1f}%",
-            fontsize=10, color=color, fontweight="bold"
+            f"{os.path.basename(path)}\n{pred['exp1']['label']} — {pred['exp1']['confidence']*100:.1f}%",
+            fontsize=8, color=label_color, fontweight="bold"
         )
 
-        # Right: bar chart of breed probabilities
-        breed_names = [b[0] for b in pred["breeds"]]
-        breed_probs = [b[1] * 100 for b in pred["breeds"]]
-        bars = ax_text.barh(breed_names[::-1], breed_probs[::-1], color="#3498db")
-        ax_text.set_xlabel("Probability (%)")
-        ax_text.set_title(
-            f"Cat: {pred['prob_cat']*100:.1f}%   Dog: {pred['prob_dog']*100:.1f}%",
-            fontsize=9
-        )
-        ax_text.set_xlim(0, 100)
-        for bar, val in zip(bars, breed_probs[::-1]):
-            ax_text.text(val + 1, bar.get_y() + bar.get_height() / 2,
-                         f"{val:.1f}%", va="center", fontsize=8)
+        _catdog_bar(ax_exp1, pred["exp1"], "Exp1 (scratch)")
+        _catdog_bar(ax_exp4, pred["exp4"], "Exp4 (transfer)")
+        if has_exp5 and pred["exp5"]:
+            _catdog_bar(ax_exp5, pred["exp5"], "Exp5 (warm start)")
 
-    plt.tight_layout()
+    title = "Predictions — Exp1 vs Exp4 vs Exp5" if has_exp5 else "Predictions — Exp1 vs Exp4"
+    plt.suptitle(title, fontsize=13, fontweight="bold", y=1.0)
+    plt.tight_layout(rect=[0, 0, 1, 0.98])
 
     if save_path:
         plt.savefig(save_path, dpi=150, bbox_inches="tight")
@@ -218,26 +235,43 @@ def main():
 
     print(f"Found {len(image_paths)} image(s). Loading models...")
 
-    exp4_path = find_exp4_model()
+    exp1_path = find_model(EXP1_MODEL_PATTERN)
+    exp4_path = find_model(EXP4_MODEL_PATTERN)
+    if not exp1_path:
+        print("Experiment 1 model not found.")
+        sys.exit(1)
     if not exp4_path:
         print("Experiment 4 model not found.")
         sys.exit(1)
-    if not os.path.exists(PRETRAIN_MODEL):
-        print(f"Pretrain model not found at {PRETRAIN_MODEL}")
-        sys.exit(1)
 
-    catdog_model = load_model_with_weights(exp4_path, num_classes=2)
-    breed_model = load_model_with_weights(PRETRAIN_MODEL, num_classes=120)
+    exp1_model = load_model_with_weights(exp1_path, num_classes=2)
+    exp4_model = load_model_with_weights(exp4_path, num_classes=2)
+
+    exp5_path = find_model(EXP5_MODEL_PATTERN)
+    exp5_model = load_model_with_weights(exp5_path, num_classes=2) if exp5_path else None
+    if exp5_model:
+        print("Exp5 model found, including in predictions.")
 
     print("Running predictions...")
     arrays = [load_image(p) for p in image_paths]
     display_imgs = [load_display_image(p) for p in image_paths]
-    predictions = run_predictions(arrays, catdog_model, breed_model)
+    predictions = run_predictions(arrays, exp1_model, exp4_model, exp5_model)
 
+    GREEN = "\033[32m"; RED = "\033[31m"; BOLD = "\033[1m"
+    DIM = "\033[2m"; RESET = "\033[0m"
+
+    def fmt(p):
+        color = GREEN if p["label"] == "Dog" else RED
+        return f"{color}{BOLD}{p['label']}{RESET} {DIM}({p['confidence']*100:.1f}%){RESET}"
+
+    print()
     for path, pred in zip(image_paths, predictions):
-        print(f"\n{os.path.basename(path)}")
-        print(f"  Cat vs Dog : {pred['label']} ({pred['confidence']*100:.1f}%)")
-        print(f"  Top breed  : {pred['breeds'][0][0]} ({pred['breeds'][0][1]*100:.1f}%)")
+        print(f"{BOLD}{os.path.basename(path)}{RESET}")
+        print(f"  Exp1 (scratch)   : {fmt(pred['exp1'])}")
+        print(f"  Exp4 (transfer)  : {fmt(pred['exp4'])}")
+        if pred["exp5"]:
+            print(f"  Exp5 (warm start): {fmt(pred['exp5'])}")
+        print()
 
     save_path = os.path.join(RESULTS_DIR, "predictions.png") if args.save else None
     plot_results(image_paths, display_imgs, predictions, save_path=save_path)
