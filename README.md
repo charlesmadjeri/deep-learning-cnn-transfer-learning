@@ -14,7 +14,8 @@
 │   ├── pretrain.py       # Train on Stanford Dogs, save model
 │   ├── experiment2.py    # Transfer: freeze all conv, replace output
 │   ├── experiment3.py    # Transfer: replace first 2 conv + output
-│   └── experiment4.py    # Transfer: replace last 2 conv + output
+│   ├── experiment4.py    # Transfer: replace last 2 conv + output
+│   └── experiment5.py    # Transfer: replace output, unfreeze all (warm start)
 ├── scripts/
 │   ├── push.py           # Sync code to server and submit Slurm job
 │   └── check.py          # Check job status and pull results locally
@@ -76,14 +77,16 @@ On first run, `push.py` also uploads and extracts the dataset zip on the server 
 python scripts/check.py --server <your-ssh-alias>
 ```
 
-### Predict on your own image (bonus)
-Run any image or folder through the Experiment 4 (cat vs dog) and the pretrain (breed prediction) models:
+### Predict on your own images (bonus)
+Runs each image through **Exp1** (scratch), **Exp4** (transfer, last convs replaced), and **Exp5** (full fine-tune) when `exp5_model.keras` is present—useful to compare generalization (e.g. casual photos vs. dataset-style images). Image border and title follow **Exp1**’s prediction.
+
 ```bash
 python scripts/predict.py path/to/image.jpg          # single image, display plot
 python scripts/predict.py path/to/folder/            # all images in folder
 python scripts/predict.py path/to/folder/ --save     # save plot to results/predictions.png
 ```
-Requires the saved models in `models/stanford_dogs.keras` and `results/run_*/exp4_model.keras`.
+
+Requires `results/run_*/exp1_model.keras` and `exp4_model.keras`. After **experiment5** completes and you pull results, `exp5_model.keras` is picked up automatically (newest file by modification time).
 
 ### Plot validation accuracy curves
 ```bash

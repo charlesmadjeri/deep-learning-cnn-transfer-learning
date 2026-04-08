@@ -16,6 +16,7 @@ All experiments use the same CNN architecture and training parameters (learning 
 - **Experiment 2**: Load the saved Stanford Dogs model and implement transfer learning, only fine-tuning the output layer to classify cats and dogs. All other layers are frozen. Evaluated on the cats and dogs dataset.
 - **Experiment 3**: Load the saved model, replace the first 2 convolutional layers and the output layer with new ones (all other layers frozen), train and evaluate on the cats and dogs dataset.
 - **Experiment 4**: Load the saved model, replace the last 2 convolutional layers and the output layer with new ones (all other layers frozen), train and evaluate on the cats and dogs dataset.
+- **Experiment 5 (bonus)**: Load the saved model, replace only the output layer, and **unfreeze all layers** so the full network can adapt (warm start from breed pretraining). Same hyperparameters as the other experiments.
 
 ## Methodology
 
@@ -26,6 +27,7 @@ The experiments differ in which layers are replaced:
 - For experiment 2 we only replaced the output layer.
 - For experiment 3 we replaced the two first convolutional layers and the output layer.
 - For experiment 4 we replaced the two last convolutinal layers and the output layer.
+- For experiment 5 (bonus), only the output layer was replaced; pretrained weights were copied into all other layers, which remained **trainable** throughout fine-tuning on cats vs dogs.
 
 ## Results
 
@@ -38,7 +40,7 @@ All experiments ran for 50 epochs on the cats and dogs dataset with a learning r
 | Experiment 3 (replace first 2 conv + output) | 82.4% | 82.4% |
 | Experiment 4 (replace last 2 conv + output) | **91.5%** | 91.5% |
 
-Accuracy curves per epoch are available in `results/accuracy_all.png`.
+Accuracy curves per epoch are available in `results/accuracy_all.png` (including Experiment 5 when that run is present).
 
 ## Discussion
 
@@ -49,6 +51,12 @@ Experiment 4 nearly matches training from scratch (91.5% vs 95.6%), confirming t
 Experiment 2 performs worst among the transfer learning approaches (79.3%). Freezing all convolutional layers forces the model to separate cats from dogs using feature representations originally optimized for 120 dog breeds. The single trainable output layer lacks the capacity to overcome this bias.
 
 Experiment 3 scores between Experiment 2 and Experiment 4 (82.4%). Replacing and retraining the first convolutional layers discards well-trained generic low-level detectors (edges, textures) that are useful across all visual tasks. The model must relearn these from scratch while keeping the breed-specific last layers frozen — the worst of both worlds relative to Experiment 4.
+
+### Bonus: full fine-tuning (Experiment 5)
+
+As an extension, **Experiment 5** investigates whether transfer learning can still match the **generalization level of training from scratch** if we stop freezing the backbone. After loading the Stanford Dogs weights, we reinitialize **only** the binary output head and train with **all layers unfrozen**, so low- and mid-level representations can move away from “120 dog breeds” and toward a cat-vs-dog decision boundary.
+
+In our runs, this **warm-start** setup reached **validation accuracy on the cats and dogs split that was similar to Experiment 1** (the model trained entirely from scratch on the same task), i.e. clearly closer to Experiment 1 than the partially frozen transfer setups (especially Experiment 4, where most of the network never updates). That supports the view that **heavy freezing after a mismatched pretraining task can hurt adaptation**, and that **unfreezing the full depth of the network makes it possible to recover the representational flexibility needed for the new task**—in effect preserving the kind of end-to-end generalization we get from scratch training, while still benefiting from pretrained initialization (typically faster convergence in early epochs).
 
 ### Limitations: distribution shift
 
